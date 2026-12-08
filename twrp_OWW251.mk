@@ -1,0 +1,18 @@
+#
+# TWRP product config - OPPO Watch X2 (OWW251)
+#
+
+$(call inherit-product, vendor/twrp/config/common.mk)
+$(call inherit-product, device/oppo/OWW251/device.mk)
+
+PRODUCT_DEVICE := OWW251
+PRODUCT_NAME := twrp_OWW251
+PRODUCT_BRAND := OPPO
+PRODUCT_MODEL := OWW251
+PRODUCT_MANUFACTURER := OPPO
+PRODUCT_GMS_CLIENTID_BASE := android-oppo
+
+PRODUCT_BUILD_PROP_OVERRIDES += \
+    PRIVATE_BUILD_DESC="OWW251-user 11 RKQ1.220916.001.11_A.87.250318010337 01 release-keys"
+
+BUILD_FINGERPRINT := OPPO/OWW251/OWW251:11/RKQ1.220916.001.11_A.87.250318010337/01:user/release-keys
