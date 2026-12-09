@@ -172,11 +172,3 @@ TW_HAS_DOWNLOAD_MODE := true
 #TW_INCLUDE_FBE_METADATA_DECRYPT := true
 #TW_CRYPTO_USE_SYSTEM_VOLD := true
 
-# ---------------------------------------------------------------------------
-# 修复 5：FBE v2 解密（2026-12 追加）
-#   userdata 实际是 fileencryption=aes-256-xts:aes-256-cts:v2+emmc_optimized+wrappedkey_v0
-#   需要 vendor 的 keymaster@4.1 / gatekeeper / qseecom HAL
-# ---------------------------------------------------------------------------
-TW_INCLUDE_CRYPTO := true
-TW_INCLUDE_CRYPTO_FBE := true
-TW_INCLUDE_FBE_METADATA_DECRYPT := true
