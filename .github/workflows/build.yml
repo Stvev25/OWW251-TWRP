@@ -45,10 +45,6 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/twrp"
           cd "$GITHUB_WORKSPACE/twrp"
           repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-11
-          # TWRP 自己的仓库在 twrp-extras.xml 里，默认 manifest 是纯 AOSP，必须加进来
-          mkdir -p .repo/local_manifests
-          curl -fsSL -o .repo/local_manifests/twrp-extras.xml https://raw.githubusercontent.com/minimal-manifest-twrp/platform_manifest_twrp_aosp/twrp-11/twrp-extras.xml
-          echo "=== local manifest ==="; head -20 .repo/local_manifests/twrp-extras.xml
           repo sync -j"$(nproc)" -c --no-clone-bundle --no-tags --force-sync
           df -h /
 
