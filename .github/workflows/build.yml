@@ -48,6 +48,20 @@ jobs:
           repo sync -j"$(nproc)" -c --no-clone-bundle --no-tags --force-sync
           df -h /
 
+      - name: Diagnose TWRP sources
+        run: |
+          cd "$GITHUB_WORKSPACE/twrp"
+          echo "=== vendor/twrp ==="
+          ls -la vendor/twrp 2>/dev/null || echo "!! 没有 vendor/twrp"
+          echo "=== vendor/twrp/config ==="
+          ls -la vendor/twrp/config 2>/dev/null || echo "!! 没有 config 目录"
+          echo "=== common.mk 前 40 行 ==="
+          head -40 vendor/twrp/config/common.mk 2>/dev/null || echo "!! 没有 common.mk"
+          echo "=== common.mk 里的 PRODUCT_PACKAGES ==="
+          grep -n "PRODUCT_PACKAGES" vendor/twrp/config/common.mk 2>/dev/null | head -20 || true
+          echo "=== bootable/recovery 是不是 TWRP 的 ==="
+          ls bootable/recovery | head -10
+          grep -c "libguitwrp" bootable/recovery/Android.mk 2>/dev/null || true
       - name: Install device tree
         run: |
           mkdir -p twrp/device/oppo
