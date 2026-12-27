@@ -33,6 +33,7 @@ on init
     # TWRP 的 "write UDC ${sys.usb.controller}" 全部失败，USB 整条链路起不来。
     # DT 里 USB 控制器是 dwc3@4e00000，configfs 的 UDC 名就是 4e00000.dwc3。
     setprop sys.usb.controller 4e00000.dwc3
+    write /sys/class/udc/4e00000.dwc3/device/../mode peripheral
 
     # git 在 Windows 上经常丢可执行位，这里兜底
     chmod 0755 /system/bin/rebootedl.sh
