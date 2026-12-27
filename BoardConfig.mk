@@ -232,9 +232,12 @@ TW_HAS_DOWNLOAD_MODE := true
 #
 # 想重新打开：解注释下面三行，同时把 device.mk 的 crypto blob 段和
 # init.recovery.qcom.rc 的 HAL 服务段一起解注释，并且先解决 keymaster 4.0 实例问题。
-#TW_INCLUDE_CRYPTO := true
-#TW_INCLUDE_CRYPTO_FBE := true
-#TW_INCLUDE_FBE_METADATA_DECRYPT := true
+# 2026-12-27：重新启用 FBE 解密（配合 framework VINTF manifest + SELinux permissive
+# + keymaster@4.1 延迟启动器 + twrp.fstab keydirectory + recovery.fstab 合法 5 列格式）。
+# 注意：本机无 dm-default-key，fstab 中不要写 metadata_encryption=。
+TW_INCLUDE_CRYPTO := true
+TW_INCLUDE_CRYPTO_FBE := true
+TW_INCLUDE_FBE_METADATA_DECRYPT := true
 
 # ---------------------------------------------------------------------------
 # 刷 OPPO 官方 ROM（.ozip）

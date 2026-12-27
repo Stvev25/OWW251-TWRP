@@ -1,4 +1,4 @@
-﻿name: Build TWRP (OWW251)
+name: Build TWRP (OWW251)
 
 on:
   workflow_dispatch:
@@ -95,6 +95,34 @@ jobs:
           du -sh out/target/product/OWW251/recovery/root || true
           ls out/target/product/OWW251/recovery/root/system/bin 2>/dev/null | head -20 || true
           ls -la out/target/product/OWW251/recovery/root/system/bin/twrp 2>/dev/null || echo "!! 没有 system/bin/twrp"
+          echo "=== 诊断: crypto 与 fastbootd 关键产物 ==="
+          R=out/target/product/OWW251/recovery/root
+          check() {
+            n="$1"; shift
+            for f in "$@"; do [ -e "$R/$f" ] && { echo "OK   $f"; return 0; }; done
+            echo "MISS $n"; MISSING="$MISSING $n"
+          }
+          MISSING=""
+          check fastbootd system/bin/fastbootd
+          check keystore system/bin/keystore
+          check keystore_auth system/bin/keystore_auth
+          check start-keymaster.sh system/bin/start-keymaster.sh
+          check fix-bcb.sh system/bin/fix-bcb.sh
+          check system-vintf-manifest system/etc/vintf/manifest.xml
+          check vendor-vintf-manifest vendor/etc/vintf/manifest.xml
+          check qseecomd vendor/bin/qseecomd
+          check keymaster-service vendor/bin/hw/android.hardware.keymaster@4.1-service-qti
+          check gatekeeper-service vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti
+          check qseecom-service vendor/bin/hw/vendor.qti.hardware.qseecom@1.0-service
+          check libtwrpfscrypt system/lib/libtwrpfscrypt.so
+          check libcryptfsfde system/lib/libcryptfsfde.so
+          check keymaster30 system/lib/android.hardware.keymaster@3.0.so vendor/lib/android.hardware.keymaster@3.0.so
+          check keymaster40 system/lib/android.hardware.keymaster@4.0.so vendor/lib/android.hardware.keymaster@4.0.so
+          check keymaster41 system/lib/android.hardware.keymaster@4.1.so vendor/lib/android.hardware.keymaster@4.1.so
+          check gatekeeper10 system/lib/android.hardware.gatekeeper@1.0.so vendor/lib/android.hardware.gatekeeper@1.0.so
+          check libion system/lib/libion.so vendor/lib/libion.so
+          check libQSEEComAPI vendor/lib/libQSEEComAPI.so
+          if [ -n "$MISSING" ]; then echo "!! 缺件:$MISSING"; exit 1; fi
 
       - name: Upload flashable image
         uses: actions/upload-artifact@v4

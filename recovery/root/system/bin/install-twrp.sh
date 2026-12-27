@@ -11,12 +11,13 @@
 set -e
 
 RECOVERY_BLK="/dev/block/bootdevice/by-name/recovery"
-# 备用路径（有的机器 by-name 链接还没建好）
-RECOVERY_BLK2="/dev/block/platform/soc/1d84000.ufshc/by-name/recovery"
-
-if [ ! -e "$RECOVERY_BLK" ] && [ -e "$RECOVERY_BLK2" ]; then
-    RECOVERY_BLK="$RECOVERY_BLK2"
-fi
+# 备用路径（本机实为 eMMC，按 by-name -> bootdevice -> 常见控制器顺序探测）
+for cand in /dev/block/by-name/recovery /dev/block/platform/soc/*/by-name/recovery; do
+    if [ ! -e "$RECOVERY_BLK" ] && [ -e "$cand" ]; then
+        RECOVERY_BLK="$cand"
+        break
+    fi
+done
 
 if [ ! -e "$RECOVERY_BLK" ]; then
     echo "错误：找不到 recovery 分区节点"
