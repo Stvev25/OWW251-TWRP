@@ -53,3 +53,17 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/prebuilt/system/lib/android.hardware.keymaster@4.1.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/android.hardware.keymaster@4.1.so \
     $(LOCAL_PATH)/prebuilt/system/lib/android.hardware.gatekeeper@1.0.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/android.hardware.gatekeeper@1.0.so \
     $(LOCAL_PATH)/prebuilt/system/lib/libion.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/libion.so
+
+# ---- 2026-12-28：对齐一台已验证「能解密 / 能跑 fastbootd」的同平台 recovery（sw5100）----
+# 它比我们多打包了 5 个 QTI 库 + gatekeeper impl + keymaster@4.0 的 HAL 二进制；
+# 这些是 qseecom-service 在瘦身 vendor 下退出 1、以及 keymaster 只能走 4.1 的直接原因。
+# 只做追加，原有用 4.1 的那套拷贝规则一行未动。
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/prebuilt/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/libdrmtime.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/libdrmtime.so \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/libqisl.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/libqisl.so \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/librpmb.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/librpmb.so \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/libssd.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/libssd.so \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/libtime_genoff.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/libtime_genoff.so \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/libdiag.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/libdiag.so \
+    $(LOCAL_PATH)/prebuilt/vendor/lib/hw/android.hardware.gatekeeper@1.0-impl-qti.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib/hw/android.hardware.gatekeeper@1.0-impl-qti.so
