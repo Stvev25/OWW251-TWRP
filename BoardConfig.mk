@@ -254,3 +254,19 @@ TW_INCLUDE_FBE_METADATA_DECRYPT := true
 #   PC 端用 ozipdecrypt / OFP 解包工具把 .ozip 解成 .zip，push 到 /sdcard 再刷。
 # 另外 TWRP 已经被 TW_SKIP_COMPATIBILITY_CHECK + TW_OVERRIDE_SYSTEM_PROPS 处理过，
 # 官方 zip 里 updater-script 的 assert 查 ro.product.device 能通过。
+
+# ---------------------------------------------------------------------------
+# binder 协议对齐（2026-12-28，v5）
+#
+# 本机内核 5.4.210 armv7l 已不再提供 32 位 binder 兼容（/proc/config.gz 里没有
+# CONFIG_ANDROID_BINDER_IPC_32BIT），驱动只认协议 8；而 TWRP 默认在
+# TARGET_USES_64_BIT_BINDER != true 且 TARGET_IS_64_BIT != true 时会让
+# build/make/core/soong_config.mk 把 BINDER32BIT 设成 true，libbinder 就带着
+# -DBINDER_IPC_32BIT 编成协议 7。真机现象就是 servicemanager /
+# vndservicemanager / vendor.qseecomd 全部秒退，只有一句
+#   Binder driver '/dev/binder' could not be opened.  Terminating.
+# （open() 本身是成功的，是紧随其后的 ioctl(BINDER_VERSION) 版本不匹配。）
+# 上面那行 false 保持不动，这里用"后赋值覆盖"的方式改成 true，不动原有内容。
+# ---------------------------------------------------------------------------
+TARGET_USES_64_BIT_BINDER := true
+
