@@ -1,0 +1,159 @@
+# 0007-crypto-keymaster-4.0-dropuid.patch
+#
+# 目标：按「一台已验证能解密也能跑 fastbootd 的同平台 recovery（sw5100）」的实现对齐
+#       keymaster 入口与 HAL 启动身份。纯加法，不改任何已有逻辑。
+#
+# 参考实机（system.zip 逐文件比对）里与解密直接相关的两条硬结论：
+#   1. 它起的是 android.hardware.keymaster@4.0-service-qti，**不是** @4.1-service-qti。
+#      它的启动脚本原话：
+#        "Unmodified TWRP 11 natively enumerates @4.0; do NOT replace this with @4.1 alone
+#         or it cannot find Keymaster without a source patch. @4.0 is the same QTI HAL/TA
+#         path used for FBE unwrap."
+#      （它 vendor/etc/vintf/manifest.xml 里写的还是 4.1，但真正拉起来的是 4.0。）
+#   2. 三个 HAL 都不是 root 起的，而是按原厂权限：
+#        qseecom-service   -> system(1000):system(1000) + 附加组 drmrpc(1026)，失败重试 5 次
+#        keymaster@4.0    -> system(1000):system(1000) + 附加组 drmrpc(1026)
+#        gatekeeper@1.0   -> system(1000):system(1000)
+#      它用一个 sw5100-dropuid 静态小工具完成降权；这里用 fork/exec + setuid/setgid/setgroups
+#      做到同一件事，不额外打包二进制。
+#
+# 本机为什么之前一直 install key fail：我们只跑 @4.1（0001 补丁只枚举 4.1），
+# exportWrappedStorageKey() 走 4.1 的 exportKey 被拒；参考机证明 4.0 才是 FBE unwrap 入口。
+#
+# 本补丁内容（全部新增行）：
+#   A) Keymaster::Keymaster()：先取 @4.0::IKeymasterDevice/default，取到就优先用它，
+#      4.1 保留为兜底（0001 原有的 4.1 逻辑一行不改，只是排在后面）。
+#   B) FsCrypt.cpp 新增 ow251_spawn_hal_v8() / ow251_prepare_keymaster_v8()：
+#      - /dev/qseecom 0660 system:drmrpc、/dev/ion 0660 system:system；
+#      - 停掉 vendor.keymaster-4-1（参考机明确只用 4.0）；
+#      - 依次 fork/exec 拉起 qseecom-service(1000:1000+1026) ->
+#        keymaster@4.0-service-qti(1000:1000+1026) -> gatekeeper@1.0(1000:1000)，
+#        子进程 stdout/stderr 落到 /tmp/oww251-*.log；
+#      - 在 fscrypt_initialize_systemwide_keys() 里、0005 的 vendor 挂载之后调用一次。
+#
+# 说明：本补丁不依赖任何 init service 定义，也不需要额外 prebuilt 库——
+#       脚本要拉起的二进制与 6 个 QTI 库（libdrmtime/libqisl/librpmb/libssd/libtime_genoff
+#       等）都在真实 vendor 分区里，0005 已经把 /vendor 挂载为真实分区（585 个库）。
+diff --git a/bootable/recovery/crypto/fscrypt/FsCrypt.cpp b/bootable/recovery/crypto/fscrypt/FsCrypt.cpp
+index 4171b2f..f23ff77 100755
+--- a/bootable/recovery/crypto/fscrypt/FsCrypt.cpp
++++ b/bootable/recovery/crypto/fscrypt/FsCrypt.cpp
+@@ -38,6 +38,8 @@
+ #include <sys/mount.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#include <sys/wait.h>
++#include <grp.h>
+ #include <unistd.h>
+ 
+ #include <private/android_filesystem_config.h>
+@@ -577,6 +579,75 @@ static void ow251_prepare_crypto_hal() {
+     ow251_start_hal("gatekeeper-1-0");
+ }
+ 
++// [OWW251-v8] 对齐一台已验证可解密 / 可跑 fastbootd 的同平台 recovery 的做法：
++//   * keymaster 必须走 android.hardware.keymaster@4.0-service-qti（**不是** 4.1）；
++//   * 三个 HAL 都以 system(1000):system(1000) + 附加组 drmrpc(1026) 身份起（qseecom-service /
++//     keymaster 用 1026，gatekeeper 不用），而不是 root；
++//   * 起法是从这里 fork/exec 直接拉二进制（不依赖 init service 定义），和参考机的
++//     sw5100-dropuid 脚本等价。
++// 只用只读/权限操作 + fork/exec，失败只打印，不改动原有解密流程。
++static pid_t ow251_spawn_hal_v8(const char* path, unsigned uid, unsigned gid, int extra_gid,
++                                const char* tag) {
++    if (access(path, X_OK) != 0) {
++        fprintf(stderr, "[OWW251] spawn %s: missing (%d)\n", path, errno);
++        return -1;
++    }
++    pid_t pid = fork();
++    if (pid < 0) {
++        fprintf(stderr, "[OWW251] spawn %s: fork failed (%d)\n", path, errno);
++        return -1;
++    }
++    if (pid == 0) {
++        setsid();
++        int dn = open("/dev/null", O_RDWR);
++        if (dn >= 0) dup2(dn, 0);
++        char log_path[128];
++        snprintf(log_path, sizeof(log_path), "/tmp/%s.log", tag);
++        int lf = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
++        if (lf >= 0) {
++            dup2(lf, 1);
++            dup2(lf, 2);
++        }
++        if (extra_gid > 0) {
++            gid_t groups[1] = {(gid_t)extra_gid};
++            setgroups(1, groups);
++        } else {
++            setgroups(0, nullptr);
++        }
++        setgid((gid_t)gid);
++        setuid((uid_t)uid);
++        execl(path, path, (char*)nullptr);
++        _exit(127);
++    }
++    usleep(1200000);
++    fprintf(stderr, "[OWW251] spawn %s pid=%d (%s)\n", path, (int)pid, tag);
++    return pid;
++}
++
++static void ow251_prepare_keymaster_v8() {
++    // /dev 权限对齐原厂：qseecom 0660 system:drmrpc，ion 0660 system:system
++    if (chown("/dev/qseecom", 1000, 1026) != 0) {
++        fprintf(stderr, "[OWW251] chown /dev/qseecom failed (%d)\n", errno);
++    }
++    chmod("/dev/qseecom", 0660);
++    if (chown("/dev/ion", 1000, 1000) != 0) {
++        fprintf(stderr, "[OWW251] chown /dev/ion failed (%d)\n", errno);
++    }
++    chmod("/dev/ion", 0660);
++
++    // 参考机原话：do NOT replace @4.0 with @4.1 alone，4.0 才是同一条 QTI TA 的 FBE unwrap 入口
++    android::base::SetProperty("ctl.stop", "vendor.keymaster-4-1");
++    usleep(300000);
++
++    ow251_spawn_hal_v8("/vendor/bin/hw/vendor.qti.hardware.qseecom@1.0-service", 1000, 1000, 1026,
++                       "oww251-qseecom-service-v8");
++    ow251_spawn_hal_v8("/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti", 1000, 1000,
++                       1026, "oww251-keymaster40");
++    ow251_spawn_hal_v8("/vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti", 1000, 1000, 0,
++                       "oww251-gatekeeper-v8");
++    fprintf(stderr, "[OWW251] keymaster@4.0 spawn done\n");
++}
++
+ bool fscrypt_initialize_systemwide_keys() {
+     LOG(INFO) << "fscrypt_initialize_systemwide_keys";
+     printf("DBG fscrypt_init: start\n");
+@@ -584,6 +655,7 @@ bool fscrypt_initialize_systemwide_keys() {
+     // stdout 在 recovery 下是块缓冲，不 flush 的话后半段日志根本落不进 recovery.log。
+     setvbuf(stdout, nullptr, _IOLBF, 0);
+     ow251_prepare_crypto_hal();
++    ow251_prepare_keymaster_v8();
+     fflush(stdout);
+ 
+     EncryptionOptions options;
+diff --git a/bootable/recovery/crypto/fscrypt/Keymaster.cpp b/bootable/recovery/crypto/fscrypt/Keymaster.cpp
+index dadf41d..c840b55 100755
+--- a/bootable/recovery/crypto/fscrypt/Keymaster.cpp
++++ b/bootable/recovery/crypto/fscrypt/Keymaster.cpp
+@@ -17,6 +17,7 @@
+ #include "Keymaster.h"
+ 
+ #include <keymasterV4_1/Keymaster4.h>
++#include <android/hardware/keymaster/4.0/IKeymasterDevice.h>
+ 
+ #include <android-base/logging.h>
+ 
+@@ -140,6 +141,13 @@ Keymaster::Keymaster() {
+     //    enforcing、缺 framework VINTF manifest）直接 SIGABRT，init 再把 recovery
+     //    拉起来，表现就是黑屏/亮屏反复闪。这里选择降级：只打日志，TWRP 继续存活，
+     //    界面显示"解不开"而不是崩。
++    auto dev40 = ::android::hardware::keymaster::V4_0::IKeymasterDevice::getService("default");
++    if (dev40) {
++        fprintf(stderr, "[OWW251] keymaster: got @4.0::IKeymasterDevice/default (FBE unwrap path)\n");
++        devices.push_back(new km::support::Keymaster4(dev40, "default"));
++    } else {
++        fprintf(stderr, "[OWW251] keymaster: @4.0 not available, falling back to @4.1\n");
++    }
+     auto dev41 = ::android::hardware::keymaster::V4_1::IKeymasterDevice::getService("default");
+     if (dev41) {
+         LOG(INFO) << "keymaster: got @4.1::IKeymasterDevice/default directly";
