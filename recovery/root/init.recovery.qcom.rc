@@ -76,10 +76,14 @@ on fs
 # 挂载失败不会中断启动，会退回到 ramdisk 自带的瘦身 vendor。
 # ---------------------------------------------------------------------------
 on fs
-    wait /dev/block/bootdevice/by-name/vendor
+    # 注意：本机 vendor 在 super 里是逻辑分区（twrp.fstab 里带 logical 标志），
+    # 早期不一定已经 map 出来，所以这里故意不用 wait —— wait 会一直阻塞 init，
+    # 挂不上就让它自然失败，退回 ramdisk 自带的瘦身 vendor，绝不卡启动。
+    mount ext4 /dev/block/mapper/vendor /vendor ro
     mount ext4 /dev/block/bootdevice/by-name/vendor /vendor ro
 
 on fs
+    mkdir /vendor/firmware_mnt 0755 root root
     wait /dev/block/bootdevice/by-name/modem
     mount vfat /dev/block/bootdevice/by-name/modem /vendor/firmware_mnt ro
     # 部分 TA loader 走 /firmware/image，补一个软链
