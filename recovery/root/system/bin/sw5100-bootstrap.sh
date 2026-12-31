@@ -75,7 +75,12 @@ if ! grep -q ' /mnt/vendor/persist ' /proc/mounts 2>/dev/null; then
             fi
         done
     fi
-    log "persist mount ok=$pok mnt=$(grep -c ' /mnt/vendor/persist ' /proc/mounts 2>/dev/null)"
+    if [ "$pok" = 0 ] && [ -d /persist ]; then
+        # 最后兜底：bind 不被支持、persist 又被别处独占挂载时，用符号链接也够 TA 读写
+        rmdir /mnt/vendor/persist 2>/dev/null
+        ln -sfn /persist /mnt/vendor/persist 2>/dev/null && pok=2
+    fi
+    log "persist mount ok=$pok mnt=$(grep -c ' /mnt/vendor/persist ' /proc/mounts 2>/dev/null) link=$(test -L /mnt/vendor/persist && echo yes || echo no)"
 fi
 mkdir -p /mnt/vendor/persist/data 2>/dev/null
 chown system system /mnt/vendor/persist/data 2>/dev/null

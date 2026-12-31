@@ -24,7 +24,7 @@
 #   3. 全部失败只打印 `[OWW251] ...` 不中断，原解密流程一行未改。
 --- a/bootable/recovery/crypto/fscrypt/FsCrypt.cpp
 +++ b/bootable/recovery/crypto/fscrypt/FsCrypt.cpp
-@@ -483,9 +483,203 @@
+@@ -483,9 +483,209 @@
      return true;
  }
  
@@ -176,6 +176,12 @@
 +                if (access(src, F_OK) != 0) continue;
 +                if (mount(src, "/mnt/vendor/persist", "ext4", 0, "") == 0) { ok = true; break; }
 +            }
++        }
++        if (!ok && access("/persist", F_OK) == 0) {
++            // bind 不被支持、persist 又被别处独占挂载时，符号链接也够 TA 读写
++            rmdir("/mnt/vendor/persist");
++            ok = symlink("/persist", "/mnt/vendor/persist") == 0;
++            if (ok) mkdir("/mnt/vendor/persist/data", 0755);
 +        }
 +        printf("[OWW251] persist mount ok=%d\n", (int)ok);
 +        fflush(stdout);
